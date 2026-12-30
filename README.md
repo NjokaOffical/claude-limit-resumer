@@ -8,8 +8,10 @@ It notices when a chat is cut off, reads the exact time the limit resets, and sh
 
 1. Download this repo (Code > Download ZIP) and unzip it.
 2. Double-click **Start Limit Resumer.cmd**. There is nothing to install.
-3. Type your phrase in the window. It is saved as you type.
+3. Type your phrase in the window. It is saved as you type. The first time, it also asks if you want a desktop shortcut.
 4. Leave the window open, and leave the computer on and **unlocked**.
+
+If you move the folder, delete the shortcut and add it again from the window, since it points to the old place.
 
 Close the window or press **Stop** and no chat will be messaged.
 
@@ -32,14 +34,15 @@ Close the window or press **Stop** and no chat will be messaged.
 
 ## Settings
 
-`settings.json` appears next to the program once you change the phrase.
+`settings.json` appears next to the program once you change the phrase or answer the shortcut question.
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `phrase` | What is sent | "My usage limit has reset. Please continue from where you left off." |
+| `phrase` | What is sent | "My usage limit was hit and cut you off, but it has reset now, so please find where you stopped and resume from there." |
 | `delaySeconds` | How long to wait after the reset | 20 |
 | `idleSeconds` | How long the keyboard and mouse must be quiet | 8 |
 | `maxLateHours` | Leave a chat alone if its limit reset longer ago than this | 12 |
+| `askShortcut` | Ask about a desktop shortcut when the window opens | true, until you answer |
 
 ## From a terminal
 

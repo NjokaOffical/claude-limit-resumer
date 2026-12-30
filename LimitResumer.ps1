@@ -100,10 +100,11 @@ $script:Json.RecursionLimit = 2000
 
 function Read-Settings {
     $s = [ordered]@{
-        phrase       = 'My usage limit has reset. Please continue from where you left off.'
+        phrase       = 'My usage limit was hit and cut you off, but it has reset now, so please find where you stopped and resume from there.'
         delaySeconds = 20   # wait this long after the reset time
         idleSeconds  = 8    # never type while someone is using the keyboard or mouse
         maxLateHours = 12   # leave chats alone if their limit reset longer ago than this
+        askShortcut  = $true   # offer a desktop shortcut until it is answered
     }
     if (Test-Path -LiteralPath $script:SettingsPath) {
         $saved = Get-Content -LiteralPath $script:SettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -361,6 +362,19 @@ function Get-StatusText($Chat, [string]$Decision) {
     }
 }
 
+function Get-ShortcutPath { Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude Limit Resumer.lnk' }
+
+function New-Shortcut([string]$Path) {
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Path)
+    $link.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $link.Arguments = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $script:Here 'LimitResumer.ps1')`""
+    $link.WorkingDirectory = $script:Here
+    $link.IconLocation = (Join-Path $script:Here 'icon.ico') + ',0'
+    $link.Description = 'Resumes Claude chats after a usage limit resets'
+    $link.WindowStyle = 7   # keeps the console from flashing up
+    $link.Save()
+}
+
 function Show-Window($Settings) {
     [System.Windows.Forms.Application]::EnableVisualStyles()
     $form = New-Object System.Windows.Forms.Form
@@ -369,6 +383,29 @@ function Show-Window($Settings) {
     $form.MinimumSize = New-Object Drawing.Size(480, 360)
     $form.Font = New-Object Drawing.Font('Segoe UI', 10)
     $form.StartPosition = 'CenterScreen'
+    $icon = Join-Path $script:Here 'icon.ico'
+    if (Test-Path -LiteralPath $icon) { $form.Icon = New-Object Drawing.Icon($icon) }
+
+    # Asked inside the window rather than in a pop-up, so watching goes on while it waits.
+    $hasShortcut = Test-Path -LiteralPath (Get-ShortcutPath)
+    $ask = New-Object System.Windows.Forms.Panel
+    $ask.Dock = 'Top'; $ask.Height = 46; $ask.BackColor = [Drawing.Color]::FromArgb(221, 238, 246)
+    $ask.Size = New-Object Drawing.Size(640, 46)
+    $question = New-Object System.Windows.Forms.Label
+    $question.Text = 'Want a shortcut to this on your desktop?'
+    $question.SetBounds(12, 12, 380, 24)
+    $yes = New-Object System.Windows.Forms.Button
+    $yes.Text = 'Yes, add it'; $yes.SetBounds(406, 8, 106, 30); $yes.Anchor = 'Top,Right'; $yes.UseVisualStyleBackColor = $true
+    $no = New-Object System.Windows.Forms.Button
+    $no.Text = 'No thanks'; $no.SetBounds(522, 8, 106, 30); $no.Anchor = 'Top,Right'; $no.UseVisualStyleBackColor = $true
+    $ask.Controls.AddRange(@($question, $yes, $no))
+    $main = New-Object System.Windows.Forms.Panel
+    $main.Size = New-Object Drawing.Size(640, 430); $main.Dock = 'Fill'
+
+    # the way back for anyone who said no, or deleted the shortcut
+    $later = New-Object System.Windows.Forms.LinkLabel
+    $later.Text = 'Add desktop shortcut'; $later.TextAlign = 'TopRight'
+    $later.SetBounds(428, 12, 200, 22); $later.Anchor = 'Top,Right'
 
     $label = New-Object System.Windows.Forms.Label
     $label.Text = 'Phrase to send when the limit resets:'
@@ -395,7 +432,11 @@ function Show-Window($Settings) {
     $log.Font = New-Object Drawing.Font('Consolas', 9)
     $log.SetBounds(12, 274, 616, 144); $log.Anchor = 'Top,Bottom,Left,Right'
 
-    $form.Controls.AddRange(@($label, $phrase, $button, $state, $list, $log))
+    $main.Controls.AddRange(@($label, $later, $phrase, $button, $state, $list, $log))
+    $form.Controls.AddRange(@($main, $ask))
+    $ask.Visible = $Settings.askShortcut -and -not $hasShortcut
+    $later.Visible = -not $Settings.askShortcut -and -not $hasShortcut
+    if ($Settings.askShortcut -and -not $hasShortcut) { $form.ClientSize = New-Object Drawing.Size(640, 476) }
     $script:LogBox = $log
     $script:Watching = $true
     $script:Busy = $false
@@ -449,6 +490,20 @@ function Show-Window($Settings) {
     }
 
     $phrase.Add_TextChanged({ $Settings.phrase = $phrase.Text.Trim(); try { Save-Settings $Settings } catch { } })
+    $answer = {
+        param([bool]$Add)
+        if ($Add) {
+            try { New-Shortcut (Get-ShortcutPath); Write-Log 'Added a shortcut to the desktop.' }
+            catch { Write-Log "Could not add the shortcut: $($_.Exception.Message)"; return }
+        }
+        $ask.Visible = $false
+        $later.Visible = -not $Add
+        $Settings.askShortcut = $false
+        try { Save-Settings $Settings } catch { }
+    }
+    $yes.Add_Click({ & $answer $true })
+    $no.Add_Click({ & $answer $false })
+    $later.Add_LinkClicked({ & $answer $true })
     $button.Add_Click({ & $setWatching (-not $script:Watching); if ($script:Watching) { & $tick } })
     $timer.Add_Tick($tick)
     $form.Add_Shown({ $phrase.Select(0, 0); [void]$button.Focus(); & $setWatching $true; Write-Log 'Started watching.'; & $tick; $timer.Start() })
