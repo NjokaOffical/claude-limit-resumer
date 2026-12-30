@@ -252,6 +252,13 @@ function Get-ElementValue($Element) {
     try { $Element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { '' }
 }
 
+# A Claude window holds several pages: the app's own frame, the chat, and maybe a browser
+# pane, in no fixed order. True if one of them is this exact chat.
+function Test-ShowsChat([string[]]$Addresses, [string]$ChatId) {
+    $pattern = '^https://claude\.ai/.*' + [regex]::Escape($ChatId) + '(?![0-9a-zA-Z-])'
+    @($Addresses | Where-Object { $_ -match $pattern }).Count -gt 0
+}
+
 # The Claude window that has this exact chat open, or nothing.
 function Find-ChatWindow([string]$ChatId) {
     $ids = @(Get-Process -Name claude -ErrorAction SilentlyContinue | ForEach-Object Id)
@@ -259,8 +266,8 @@ function Find-ChatWindow([string]$ChatId) {
     foreach ($w in $windows) {
         try {
             if ($ids -notcontains $w.Current.ProcessId) { continue }
-            $page = $w.FindFirst('Descendants', (New-Condition $script:UIA::AutomationIdProperty 'RootWebArea'))
-            if ($page -and (Get-ElementValue $page) -match ([regex]::Escape($ChatId) + '(?![0-9a-zA-Z-])')) { return $w }
+            $pages = $w.FindAll('Descendants', (New-Condition $script:UIA::AutomationIdProperty 'RootWebArea'))
+            if (Test-ShowsChat @($pages | ForEach-Object { Get-ElementValue $_ }) $ChatId) { return $w }
         } catch { }
     }
 }

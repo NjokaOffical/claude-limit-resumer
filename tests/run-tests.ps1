@@ -57,6 +57,15 @@ Check 'a chat that was not cut off' (Get-Decision $fine $s @{} $at.AddMinutes(1)
 Check 'status of a chat that was not cut off' (Get-StatusText $fine 'none') 'fine'
 Check 'status of a cut-off chat' (Get-StatusText $chat 'wait') "cut off by the 5-hour limit, resets $($at.ToString('ddd h:mm tt'))"
 
+$frame = 'claude-ui://bundle/main_window/index.html'
+$open = 'https://claude.ai/epitaxy/local_1a-2b'
+Check 'chat page alone' (Test-ShowsChat @($open) 'local_1a-2b') $true
+Check 'chat page after the app frame' (Test-ShowsChat @($frame, $open) 'local_1a-2b') $true
+Check 'chat page between other pages' (Test-ShowsChat @($frame, $open, 'https://github.com/') 'local_1a-2b') $true
+Check 'another chat is open' (Test-ShowsChat @($frame, $open) 'local_9z') $false
+Check 'a longer id is not a match' (Test-ShowsChat @($open + 'c') 'local_1a-2b') $false
+Check 'only the app frame' (Test-ShowsChat @($frame) 'local_1a-2b') $false
+
 Remove-Item -LiteralPath $dir -Recurse
 if ($script:failed) { "$($script:failed) failed"; exit 1 }
 'all passed'
